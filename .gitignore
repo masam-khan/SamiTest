@@ -1,0 +1,7 @@
+.env
+config/last_sync.json
+config/listings_cache.json
+config/amazon_inventory.json
+__pycache__/
+*.pyc
+.DS_Store

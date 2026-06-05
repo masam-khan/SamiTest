@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MagnetRX · Inventory Sync</title>
+<style>
+:root {
+  --blue: #0066cc;
+  --green: #1a7f4b;   --green-bg: #d1fae5;
+  --red: #c0392b;     --red-bg: #fde8e8;
+  --yellow: #b45309;  --yellow-bg: #fef3c7;
+  --purple: #6d28d9;  --purple-bg: #ede9fe;
+  --gray-bg: #f1f3f6;
+  --surface: #fff;
+  --border: #e0e4ea;
+  --text: #1a1d23;
+  --muted: #6b7280;
+  --radius: 10px;
+  --shadow: 0 1px 4px rgba(0,0,0,.07), 0 4px 16px rgba(0,0,0,.04);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+       background: var(--gray-bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+
+/* ── Layout ─── */
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 20px 64px; }
+
+/* ── Header ─── */
+.header { display: flex; align-items: center; justify-content: space-between;
+          margin-bottom: 28px; gap: 16px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { width: 40px; height: 40px; background: var(--blue); border-radius: 10px;
+              display: flex; align-items: center; justify-content: center;
+              color: #fff; font-size: 20px; flex-shrink: 0; }
+.brand-title { font-size: 20px; font-weight: 700; }
+.brand-sub   { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+/* ── Buttons ─── */
+.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px;
+       border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;
+       border: none; transition: filter .15s, transform .1s; white-space: nowrap; }
+.btn:hover:not(:disabled) { filter: brightness(.9); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: var(--blue); color: #fff; }
+.btn-green   { background: #16a34a; color: #fff; }
+.btn-ghost   { background: #fff; color: var(--text); border: 1px solid var(--border); }
+.btn-sm { padding: 5px 12px; font-size: 12px; }
+
+/* ── Cards ─── */
+.card { background: var(--surface); border-radius: var(--radius);
+        box-shadow: var(--shadow); margin-bottom: 20px; border: 1px solid var(--border); }
+.card-header { padding: 14px 20px; border-bottom: 1px solid var(--border);
+               display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-title  { font-size: 14px; font-weight: 600; }
+.card-body   { padding: 20px; }
+
+/* ── Stat row ─── */
+.stat-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-bottom: 20px; }
+.stat-card { background: var(--surface); border-radius: var(--radius); padding: 18px 20px;
+             box-shadow: var(--shadow); border: 1px solid var(--border);
+             display: flex; align-items: center; gap: 14px; }
+.stat-flag  { font-size: 26px; line-height: 1; }
+.stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
+              letter-spacing: .5px; font-weight: 600; }
+.stat-value { font-size: 26px; font-weight: 700; line-height: 1.1; margin-top: 2px; }
+.stat-sub   { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* ── Status bar ─── */
+.status-bar { background: var(--surface); border-radius: var(--radius); padding: 12px 20px;
+              box-shadow: var(--shadow); border: 1px solid var(--border);
+              display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.status-left  { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.status-time  { font-size: 12px; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.dot-green { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+.dot-red   { background: #ef4444; box-shadow: 0 0 6px #ef444488; }
+.dot-gray  { background: #9ca3af; }
+.dot-pulse { background: var(--blue); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)} }
+
+/* ── Inventory upload card ─── */
+.inv-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; }
+.inv-mp   { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+.inv-mp-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.inv-mp-flag   { font-size: 20px; }
+.inv-mp-name   { font-size: 13px; font-weight: 600; }
+.inv-status    { font-size: 12px; color: var(--muted); margin-bottom: 10px; min-height: 32px; }
+.inv-status.ok { color: var(--green); }
+.inv-status.missing { color: var(--red); }
+.inv-filename  { font-size: 11px; color: var(--muted); margin-bottom: 8px;
+                  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-help      { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+.inv-help a    { color: var(--blue); text-decoration: none; }
+.inv-help a:hover { text-decoration: underline; }
+input[type=file].hidden-file { display: none; }
+
+/* ── Tabs ─── */
+.tabs { display: flex; gap: 4px; margin-bottom: 0; }
+.tab { padding: 7px 16px; border-radius: 6px 6px 0 0; font-size: 13px; font-weight: 600;
+       cursor: pointer; border: 1px solid transparent; border-bottom: none;
+       background: #f0f2f5; color: var(--muted); transition: all .15s; user-select: none; }
+.tab:hover { background: #e4e7ec; }
+.tab.active { background: var(--surface); color: var(--text); border-color: var(--border);
+              margin-bottom: -1px; position: relative; z-index: 1; }
+.tab-count { display: inline-flex; align-items: center; justify-content: center;
+             min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px;
+             background: #e4e7ec; border-radius: 100px; font-size: 11px; font-weight: 700; }
+.tab.active .tab-count { background: var(--blue); color: #fff; }
+
+/* ── Listings table ─── */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+thead tr { background: #f8f9fb; }
+th { padding: 9px 12px; text-align: left; font-size: 11px; font-weight: 600;
+     text-transform: uppercase; letter-spacing: .5px; color: var(--muted);
+     border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 8px 12px; border-bottom: 1px solid #f0f2f5; vertical-align: middle; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: #fafbfc; }
+
+.listing-title { font-weight: 500; max-width: 240px;
+                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-id { font-family: 'SF Mono', Consolas, monospace; font-size: 11px; color: var(--muted); }
+.sku-tag { font-family: 'SF Mono', Consolas, monospace; font-size: 12px;
+           background: #f0f2f5; padding: 2px 7px; border-radius: 4px; }
+.no-sku  { font-size: 11px; color: #c0c4cc; font-style: italic; }
+.stock-num { font-weight: 700; font-size: 14px; }
+.stock-none { color: var(--muted); }
+
+.override-input { width: 140px; padding: 5px 8px; border: 1px solid var(--border);
+                  border-radius: 5px; font-size: 12px; font-family: 'SF Mono', Consolas, monospace;
+                  background: #fff; color: var(--text); transition: border-color .15s; }
+.override-input:focus { outline: none; border-color: var(--blue);
+                        box-shadow: 0 0 0 3px rgba(0,102,204,.12); }
+.override-input::placeholder { color: #c0c4cc; font-style: italic; }
+
+/* ── Status badges ─── */
+.badge { display: inline-flex; align-items: center; gap: 4px;
+         font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 100px; white-space: nowrap; }
+.badge-auto      { background: var(--green-bg);  color: var(--green); }
+.badge-override  { background: var(--purple-bg); color: var(--purple); }
+.badge-none      { background: var(--yellow-bg); color: var(--yellow); }
+.badge-not-found { background: var(--red-bg);    color: var(--red); }
+
+/* ── Table footer ─── */
+.table-footer { padding: 12px 20px; border-top: 1px solid var(--border);
+                display: flex; align-items: center; justify-content: space-between;
+                flex-wrap: wrap; gap: 8px; }
+.footer-meta { font-size: 12px; color: var(--muted); }
+.unsaved-tag { display: none; font-size: 11px; font-weight: 600;
+               background: var(--yellow-bg); color: var(--yellow);
+               padding: 2px 8px; border-radius: 100px; }
+.unsaved-tag.show { display: inline-block; }
+
+/* ── Empty / loading states ─── */
+.state-row td { text-align: center; padding: 36px; color: var(--muted); font-size: 13px; }
+.state-icon { font-size: 28px; display: block; margin-bottom: 8px; }
+.state-row a { color: var(--blue); cursor: pointer; text-decoration: underline; }
+
+/* ── Settings ─── */
+.setting-label { display: block; font-size: 11px; font-weight: 600; color: var(--muted);
+                 text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px; }
+.buffer-row { display: flex; align-items: center; gap: 12px; }
+input[type=range] { flex: 1; accent-color: var(--blue); cursor: pointer; }
+.buffer-val  { font-size: 20px; font-weight: 700; min-width: 46px; }
+.buffer-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+/* ── Credentials form ─── */
+.cred-section-header { display: flex; align-items: center; justify-content: space-between;
+                        font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+.help-link { font-size: 11px; font-weight: 500; color: var(--blue); text-decoration: none; }
+.help-link:hover { text-decoration: underline; }
+.token-note { font-size: 12px; color: var(--muted); margin: -6px 0 12px; }
+.cred-form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.cred-form-field { display: flex; flex-direction: column; gap: 5px; }
+.cred-form-field--full { grid-column: 1 / -1; }
+.cred-form-label { font-size: 11px; font-weight: 600; color: var(--muted);
+                   text-transform: uppercase; letter-spacing: .4px;
+                   display: flex; align-items: center; gap: 6px; }
+.cred-input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+              font-size: 12px; font-family: 'SF Mono', Consolas, monospace; background: #fff;
+              color: var(--text); transition: border-color .15s, box-shadow .15s; }
+.cred-input:focus { outline: none; border-color: var(--blue);
+                    box-shadow: 0 0 0 3px rgba(0,102,204,.1); }
+.cred-input::placeholder { color: #bcc0c9; font-family: -apple-system, sans-serif; font-style: italic; }
+.cred-input.is-set { border-color: #86efac; background: #f0fdf4; }
+.cred-input.is-set:focus { border-color: var(--blue); background: #fff; }
+.cred-set-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 100px;
+                text-transform: none; letter-spacing: 0; }
+.cred-set-tag.set     { background: var(--green-bg); color: var(--green); }
+.cred-set-tag.not-set { background: var(--red-bg);   color: var(--red); }
+
+/* ── Log terminal ─── */
+.terminal { background: #0d1117; border-radius: 8px; padding: 16px;
+            font-family: 'SF Mono','Fira Code',Consolas,monospace; font-size: 12px;
+            line-height: 1.7; color: #c9d1d9; min-height: 80px; max-height: 300px; overflow-y: auto; }
+.log-ok   { color: #3fb950; }
+.log-err  { color: #f85149; }
+.log-info { color: #58a6ff; }
+.log-sep  { color: #8b949e; }
+
+/* ── Toasts ─── */
+.toast-wrap { position: fixed; top: 20px; right: 20px; z-index: 999;
+              display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast { padding: 11px 16px; border-radius: 8px; font-size: 13px; font-weight: 500;
+         color: #fff; pointer-events: auto; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+         animation: toastIn .25s ease; max-width: 320px; }
+@keyframes toastIn { from{transform:translateX(110%);opacity:0} to{transform:none;opacity:1} }
+.toast-success { background: #16a34a; }
+.toast-error   { background: #dc2626; }
+.toast-info    { background: var(--blue); }
+
+/* ── Spinner ─── */
+.spinner { width: 14px; height: 14px; border-radius: 50%;
+           border: 2px solid rgba(255,255,255,.3); border-top-color: #fff;
+           animation: spin .65s linear infinite; flex-shrink: 0; }
+@keyframes spin { to{transform:rotate(360deg)} }
+
+@media(max-width:900px){
+  .cred-form-grid{grid-template-columns:1fr 1fr}
+  .inv-grid{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .stat-row{grid-template-columns:1fr}
+  .header{flex-direction:column;align-items:flex-start}
+  .cred-form-grid{grid-template-columns:1fr}
+  .cred-form-field--full{grid-column:1}
+  .inv-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="brand">
+      <div class="brand-logo">🧲</div>
+      <div>
+        <div class="brand-title">MagnetRX Inventory Sync</div>
+        <div class="brand-sub">Amazon Excel → eBay US · UK · AU · Auto-runs every 30 min via GitHub Actions</div>
+      </div>
+    </div>
+    <button class="btn btn-primary" id="syncBtn" onclick="runSync()">▶ Run Sync Now</button>
+  </div>
+
+  <!-- Marketplace cards -->
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="stat-flag">🇺🇸</div>
+      <div><div class="stat-label">eBay United States</div>
+           <div class="stat-value" id="val-us">—</div>
+           <div class="stat-sub"  id="sub-us">No sync yet</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-flag">🇬🇧</div>
+      <div><div class="stat-label">eBay United Kingdom</div>
+           <div class="stat-value" id="val-uk">—</div>
+           <div class="stat-sub"  id="sub-uk">No sync yet</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-flag">🇦🇺</div>
+      <div><div class="stat-label">eBay Australia</div>
+           <div class="stat-value" id="val-au">—</div>
+           <div class="stat-sub"  id="sub-au">No sync yet</div></div>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="status-bar">
+    <div class="status-left">
+      <div class="dot dot-gray" id="statusDot"></div>
+      <span id="statusText">No sync has run yet</span>
+    </div>
+    <span class="status-time" id="statusTime"></span>
+  </div>
+
+  <!-- Amazon Inventory Upload -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">📊 Amazon Inventory</span>
+      <span style="font-size:12px;color:var(--muted);">Upload your FBA inventory report once daily per marketplace</span>
+    </div>
+    <div class="card-body">
+      <div class="inv-grid">
+
+        <!-- US -->
+        <div class="inv-mp">
+          <div class="inv-mp-header">
+            <span class="inv-mp-flag">🇺🇸</span>
+            <span class="inv-mp-name">United States</span>
+          </div>
+          <div class="inv-status" id="inv-status-US">Not uploaded</div>
+          <div class="inv-filename" id="inv-file-US"></div>
+          <input type="file" class="hidden-file" id="file-US" accept=".xlsx,.xls,.csv,.txt,.tsv"
+                 onchange="uploadInventory('US', this)">
+          <button class="btn btn-ghost btn-sm" id="inv-btn-US" onclick="document.getElementById('file-US').click()">
+            📤 Upload US Inventory
+          </button>
+          <div class="inv-help">
+            Export from Seller Central:<br>
+            <a href="https://sellercentral.amazon.com/reportcentral/GETAFNBYSKUELIGIBILITY/1" target="_blank">
+              Reports → Fulfillment → All Inventory ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- UK -->
+        <div class="inv-mp">
+          <div class="inv-mp-header">
+            <span class="inv-mp-flag">🇬🇧</span>
+            <span class="inv-mp-name">United Kingdom</span>
+          </div>
+          <div class="inv-status" id="inv-status-UK">Not uploaded</div>
+          <div class="inv-filename" id="inv-file-UK"></div>
+          <input type="file" class="hidden-file" id="file-UK" accept=".xlsx,.xls,.csv,.txt,.tsv"
+                 onchange="uploadInventory('UK', this)">
+          <button class="btn btn-ghost btn-sm" id="inv-btn-UK" onclick="document.getElementById('file-UK').click()">
+            📤 Upload UK Inventory
+          </button>
+          <div class="inv-help">
+            Export from Seller Central (switch to UK account):<br>
+            <a href="https://sellercentral.amazon.co.uk/reportcentral/GETAFNBYSKUELIGIBILITY/1" target="_blank">
+              Reports → Fulfillment → All Inventory ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- AU -->
+        <div class="inv-mp">
+          <div class="inv-mp-header">
+            <span class="inv-mp-flag">🇦🇺</span>
+            <span class="inv-mp-name">Australia</span>
+          </div>
+          <div class="inv-status" id="inv-status-AU">Not uploaded</div>
+          <div class="inv-filename" id="inv-file-AU"></div>
+          <input type="file" class="hidden-file" id="file-AU" accept=".xlsx,.xls,.csv,.txt,.tsv"
+                 onchange="uploadInventory('AU', this)">
+          <button class="btn btn-ghost btn-sm" id="inv-btn-AU" onclick="document.getElementById('file-AU').click()">
+            📤 Upload AU Inventory
+          </button>
+          <div class="inv-help">
+            Export from Seller Central (switch to AU account):<br>
+            <a href="https://sellercentral.amazon.com.au/reportcentral/GETAFNBYSKUELIGIBILITY/1" target="_blank">
+              Reports → Fulfillment → All Inventory ↗
+            </a>
+          </div>
+        </div>
+
+      </div><!-- /inv-grid -->
+
+      <div style="margin-top:14px;padding:10px 14px;background:#f8f9fb;border-radius:6px;
+                  border:1px solid var(--border);font-size:12px;color:var(--muted);">
+        <strong style="color:var(--text);">Supported formats:</strong>
+        Amazon FBA Inventory report (.txt tab-separated), Excel (.xlsx), or any CSV with
+        <code style="background:#e4e7ec;padding:1px 5px;border-radius:3px;">sku</code> /
+        <code style="background:#e4e7ec;padding:1px 5px;border-radius:3px;">seller-sku</code> and
+        <code style="background:#e4e7ec;padding:1px 5px;border-radius:3px;">afn-fulfillable-quantity</code> /
+        <code style="background:#e4e7ec;padding:1px 5px;border-radius:3px;">quantity</code> columns.
+        After uploading, stock numbers update immediately in the listings table below.
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Listings -->
+  <div class="card">
+    <div class="card-header">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span class="card-title">Active eBay Listings</span>
+        <span class="unsaved-tag" id="unsavedTag">Unsaved overrides</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-ghost btn-sm" id="refreshBtn" onclick="refreshListings()">↻ Refresh from eBay</button>
+        <button class="btn btn-green btn-sm" id="saveOverridesBtn" onclick="saveOverrides()">Save Overrides</button>
+      </div>
+    </div>
+
+    <!-- Marketplace tabs -->
+    <div style="padding: 14px 20px 0; border-bottom: 1px solid var(--border); background:#fafbfc;">
+      <div class="tabs" id="mpTabs">
+        <div class="tab active" onclick="switchTab('US')" id="tab-US">🇺🇸 US <span class="tab-count" id="tc-US">—</span></div>
+        <div class="tab"        onclick="switchTab('UK')" id="tab-UK">🇬🇧 UK <span class="tab-count" id="tc-UK">—</span></div>
+        <div class="tab"        onclick="switchTab('AU')" id="tab-AU">🇦🇺 AU <span class="tab-count" id="tc-AU">—</span></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Listing Title</th>
+            <th>eBay Item ID</th>
+            <th>eBay SKU</th>
+            <th>Amazon SKU</th>
+            <th style="text-align:right">Amazon Stock</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="listingsBody">
+          <tr class="state-row">
+            <td colspan="6">
+              <span class="state-icon">🔄</span>
+              Loading listings… <a onclick="refreshListings()">Refresh from eBay</a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="table-footer">
+      <span class="footer-meta" id="listingsMeta"></span>
+      <span class="footer-meta" id="refreshedAt"></span>
+    </div>
+  </div>
+
+  <!-- Refresh log (shown during refresh) -->
+  <div class="card" id="refreshLogCard" style="display:none;">
+    <div class="card-header">
+      <span class="card-title">Fetching Listings…</span>
+      <button class="btn btn-ghost btn-sm" onclick="clearRefreshLog()">Clear</button>
+    </div>
+    <div style="padding:12px 16px 16px;">
+      <div class="terminal" id="refreshLog"></div>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Settings</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-ghost btn-sm" onclick="toggleShowAll()" id="showAllBtn">👁 Show values</button>
+        <button class="btn btn-ghost btn-sm" onclick="saveSettings()">Save Buffer</button>
+      </div>
+    </div>
+    <div class="card-body" style="padding-bottom:0;">
+
+      <!-- Buffer -->
+      <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-bottom:20px;">
+        <label class="setting-label" style="margin:0;white-space:nowrap;">Inventory Buffer</label>
+        <div class="buffer-row" style="flex:1;min-width:200px;">
+          <input type="range" min="50" max="100" value="90" id="bufferSlider" oninput="onBufferChange(this.value)">
+          <span class="buffer-val" id="bufferVal">90%</span>
+        </div>
+        <div class="buffer-note" style="margin:0;">Amazon 100 → eBay <strong id="bufferEx">90</strong></div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);margin:0 -20px 20px;padding:16px 20px 0;">
+
+        <!-- eBay shared credentials -->
+        <div class="cred-section-header">
+          <span>🛒 eBay API Credentials</span>
+          <a href="https://developer.ebay.com/my/keys" target="_blank" class="help-link">Get credentials ↗</a>
+        </div>
+        <div class="cred-form-grid">
+          <div class="cred-form-field">
+            <label class="cred-form-label">
+              App ID (Client ID)
+              <span class="cred-set-tag" id="tag-EBAY_APP_ID"></span>
+            </label>
+            <input class="cred-input" type="text" id="EBAY_APP_ID"
+                   placeholder="YourApp-xxxxx-PRD-xxxxx"
+                   autocomplete="off" spellcheck="false">
+          </div>
+          <div class="cred-form-field">
+            <label class="cred-form-label">
+              Dev ID
+              <span class="cred-set-tag" id="tag-EBAY_DEV_ID"></span>
+            </label>
+            <input class="cred-input" type="text" id="EBAY_DEV_ID"
+                   placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                   autocomplete="off" spellcheck="false">
+          </div>
+          <div class="cred-form-field">
+            <label class="cred-form-label">
+              Cert ID (Client Secret)
+              <span class="cred-set-tag" id="tag-EBAY_CERT_ID"></span>
+            </label>
+            <input class="cred-input cred-secret" type="password" id="EBAY_CERT_ID"
+                   placeholder="PRD-xxxxx"
+                   autocomplete="new-password" spellcheck="false">
+          </div>
+        </div>
+
+        <!-- eBay marketplace tokens -->
+        <div class="cred-section-header" style="margin-top:20px;">
+          <span>🔐 eBay User Auth Tokens</span>
+          <a href="https://developer.ebay.com/my/auth?env=production&index=0" target="_blank" class="help-link">Generate tokens ↗</a>
+        </div>
+        <div class="token-note">One token per eBay seller account. Each token is valid for 18 months.</div>
+        <div class="cred-form-grid">
+          <div class="cred-form-field">
+            <label class="cred-form-label">
+              🇺🇸 eBay US Token
+              <span class="cred-set-tag" id="tag-EBAY_USER_TOKEN_US"></span>
+            </label>
+            <input class="cred-input cred-secret" type="password" id="EBAY_USER_TOKEN_US"
+                   placeholder="v^1.1#i^1#…"
+                   autocomplete="new-password" spellcheck="false">
+          </div>
+          <div class="cred-form-field">
+            <label class="cred-form-label">
+              🇬🇧 eBay UK Token
+              <span class="cred-set-tag" id="tag-EBAY_USER_TOKEN_UK"></span>
+            </label>
+            <input class="cred-input cred-secret" type="password" id="EBAY_USER_TOKEN_UK"
+                   placeholder="v^1.1#i^1#…"
+                   autocomplete="new-password" spellcheck="false">
+          </div>
+          <div class="cred-form-field">
+            <label class="cred-form-label">
+              🇦🇺 eBay AU Token
+              <span class="cred-set-tag" id="tag-EBAY_USER_TOKEN_AU"></span>
+            </label>
+            <input class="cred-input cred-secret" type="password" id="EBAY_USER_TOKEN_AU"
+                   placeholder="v^1.1#i^1#…"
+                   autocomplete="new-password" spellcheck="false">
+          </div>
+        </div>
+
+      </div><!-- /border section -->
+    </div><!-- /card-body -->
+
+    <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;">
+      <button class="btn btn-primary" id="saveCredsBtn" onclick="saveCredentials()">Save Credentials</button>
+    </div>
+  </div>
+
+  <!-- Sync log -->
+  <div class="card" id="syncLogCard" style="display:none;">
+    <div class="card-header">
+      <span class="card-title">Sync Log</span>
+      <button class="btn btn-ghost btn-sm" onclick="clearSyncLog()">Clear</button>
+    </div>
+    <div style="padding:12px 16px 16px;">
+      <div class="terminal" id="syncLog"></div>
+    </div>
+  </div>
+
+</div>
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let listingsCache  = {};   // {US: [...], UK: [...], AU: [...]}
+let overrides      = {};   // {item_id: amazon_sku}
+let dirtyOverrides = false;
+let activeTab      = 'US';
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadAll();
+  setInterval(loadStatus, 60_000);
+});
+
+async function loadAll() {
+  await Promise.all([loadListings(), loadSettings(), loadStatus(), loadInventoryStatus()]);
+}
+
+// ── API helper ────────────────────────────────────────────────────────────────
+async function api(url, opts = {}) {
+  const res = await fetch(url, { headers: {'Content-Type':'application/json'}, ...opts });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// ── Status ────────────────────────────────────────────────────────────────────
+async function loadStatus() {
+  try {
+    const s = await api('/api/status');
+    renderStatus(s);
+  } catch {}
+}
+
+function renderStatus(s) {
+  const dot  = document.getElementById('statusDot');
+  const text = document.getElementById('statusText');
+  const time = document.getElementById('statusTime');
+  const mp   = s.by_marketplace || {};
+
+  for (const [k, id] of [['US','us'],['UK','uk'],['AU','au']]) {
+    const d = mp[k];
+    if (d) {
+      document.getElementById(`val-${id}`).textContent = d.ok ?? '—';
+      const sub = document.getElementById(`sub-${id}`);
+      sub.textContent = d.failed ? `${d.failed} failed` : 'all updated';
+      sub.style.color = d.failed ? 'var(--red)' : 'var(--green)';
+    }
+  }
+
+  if (!s.last_run) return;
+  time.textContent = timeAgo(new Date(s.last_run));
+
+  if (s.success) {
+    dot.className = 'dot dot-green';
+    const ok  = s.totals?.ok ?? '—';
+    const bad = s.totals?.failed ?? 0;
+    text.textContent = `Last sync succeeded · ${ok} listings updated${bad ? ` · ${bad} failed` : ''}`;
+    text.style.color = '';
+  } else {
+    dot.className = 'dot dot-red';
+    text.textContent = 'Last sync failed — check the sync log below';
+    text.style.color = 'var(--red)';
+  }
+}
+
+function timeAgo(date) {
+  const s = Math.floor((Date.now() - date) / 1000);
+  if (s < 60)    return 'just now';
+  if (s < 3600)  return `${Math.floor(s/60)}m ago`;
+  if (s < 86400) return `${Math.floor(s/3600)}h ago`;
+  return date.toLocaleDateString(undefined, {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+
+// ── Amazon inventory upload ───────────────────────────────────────────────────
+async function loadInventoryStatus() {
+  try {
+    const data = await api('/api/inventory');
+    for (const mp of ['US', 'UK', 'AU']) {
+      const info  = data[mp] || {};
+      const statusEl = document.getElementById(`inv-status-${mp}`);
+      const fileEl   = document.getElementById(`inv-file-${mp}`);
+      if (info.uploaded_at) {
+        statusEl.textContent = `✓ ${info.sku_count} SKUs — updated ${timeAgo(new Date(info.uploaded_at))}`;
+        statusEl.className = 'inv-status ok';
+        fileEl.textContent = info.filename || '';
+      } else {
+        statusEl.textContent = 'Not uploaded';
+        statusEl.className = 'inv-status missing';
+        fileEl.textContent = '';
+      }
+    }
+  } catch {}
+}
+
+async function uploadInventory(mp, inputEl) {
+  const file = inputEl.files[0];
+  if (!file) return;
+
+  const btn = document.getElementById(`inv-btn-${mp}`);
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Uploading…';
+
+  const statusEl = document.getElementById(`inv-status-${mp}`);
+  statusEl.textContent = 'Uploading…';
+  statusEl.className = 'inv-status';
+
+  try {
+    const fd = new FormData();
+    fd.append('marketplace', mp);
+    fd.append('file', file);
+
+    const res = await fetch('/api/inventory/upload', { method: 'POST', body: fd });
+    const json = await res.json();
+
+    if (!res.ok) {
+      statusEl.textContent = json.error || 'Upload failed';
+      statusEl.className = 'inv-status missing';
+      toast(json.error || 'Upload failed', 'error');
+      return;
+    }
+
+    statusEl.textContent = `✓ ${json.sku_count} SKUs — just uploaded`;
+    statusEl.className = 'inv-status ok';
+    document.getElementById(`inv-file-${mp}`).textContent = json.filename;
+    toast(`${mp}: ${json.sku_count} SKUs loaded from ${json.filename}`);
+
+    // Silently reload listings so Amazon stock numbers refresh
+    await loadListings();
+
+  } catch (e) {
+    statusEl.textContent = 'Upload failed';
+    statusEl.className = 'inv-status missing';
+    toast(`Upload failed: ${e.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `📤 Upload ${mp} Inventory`;
+    // Reset file input so the same file can be re-uploaded
+    inputEl.value = '';
+  }
+}
+
+// ── Listings ──────────────────────────────────────────────────────────────────
+async function loadListings() {
+  try {
+    const [data, ovr] = await Promise.all([api('/api/listings'), api('/api/overrides')]);
+    overrides = ovr;
+    if (data.fetched_at) {
+      listingsCache = data.marketplaces || {};
+      updateTabCounts();
+      renderTable(activeTab);
+      document.getElementById('refreshedAt').textContent =
+        `Cached ${timeAgo(new Date(data.fetched_at))}`;
+    } else {
+      renderEmptyState();
+    }
+  } catch {
+    renderEmptyState('Failed to load listings');
+  }
+}
+
+function switchTab(mp) {
+  activeTab = mp;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(`tab-${mp}`).classList.add('active');
+  renderTable(mp);
+}
+
+function updateTabCounts() {
+  for (const mp of ['US','UK','AU']) {
+    const count = (listingsCache[mp] || []).length;
+    document.getElementById(`tc-${mp}`).textContent = count || '—';
+  }
+}
+
+function renderTable(mp) {
+  const listings = listingsCache[mp] || [];
+  const body = document.getElementById('listingsBody');
+  const meta = document.getElementById('listingsMeta');
+
+  if (!listings.length) {
+    body.innerHTML = `
+      <tr class="state-row"><td colspan="6">
+        <span class="state-icon">📦</span>
+        No listings found for eBay ${mp}.
+        <a onclick="refreshListings()">Refresh from eBay</a> to fetch your active listings.
+      </td></tr>`;
+    meta.textContent = '';
+    return;
+  }
+
+  const auto       = listings.filter(l => l.match_type === 'auto').length;
+  const overridden = listings.filter(l => l.match_type === 'override').length;
+  const missing    = listings.filter(l => l.match_type === 'none' || l.match_type === 'not_found').length;
+  meta.textContent = `${listings.length} listings · ${auto} auto-matched · ${overridden} override${overridden !== 1 ? 's' : ''} · ${missing} need attention`;
+
+  body.innerHTML = listings.map(l => {
+    const ebaySku = l.ebay_sku
+      ? `<span class="sku-tag">${esc(l.ebay_sku)}</span>`
+      : `<span class="no-sku">not set</span>`;
+
+    const currentOverride = overrides[l.item_id] || '';
+    const placeholder     = l.ebay_sku ? esc(l.ebay_sku) : 'type Amazon SKU…';
+    const inputVal        = (l.match_type === 'override') ? esc(currentOverride)
+                          : (l.match_type === 'auto')     ? ''
+                          : esc(currentOverride);
+    const amazonSkuCell = `
+      <input class="override-input"
+             data-item-id="${esc(l.item_id)}"
+             data-auto-sku="${esc(l.ebay_sku || '')}"
+             value="${inputVal}"
+             placeholder="${placeholder}"
+             oninput="onOverrideChange(this)"
+             title="Leave blank to use eBay SKU as Amazon SKU">`;
+
+    const stockCell = l.amazon_qty != null
+      ? `<span class="stock-num">${l.amazon_qty}</span>`
+      : `<span class="stock-none">—</span>`;
+
+    const badge = badgeHtml(l.match_type);
+
+    return `
+      <tr>
+        <td><div class="listing-title" title="${esc(l.title)}">${esc(l.title)}</div></td>
+        <td><span class="item-id">${esc(l.item_id)}</span></td>
+        <td>${ebaySku}</td>
+        <td>${amazonSkuCell}</td>
+        <td style="text-align:right">${stockCell}</td>
+        <td>${badge}</td>
+      </tr>`;
+  }).join('');
+}
+
+function badgeHtml(type) {
+  const map = {
+    'auto':      ['badge-auto',      '✓ Auto-matched'],
+    'override':  ['badge-override',  '⚡ Override'],
+    'none':      ['badge-none',      '⚠ No SKU set'],
+    'not_found': ['badge-not-found', '✗ SKU not in file'],
+  };
+  const [cls, label] = map[type] || ['badge-none', type];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function renderEmptyState(msg) {
+  document.getElementById('listingsBody').innerHTML = `
+    <tr class="state-row"><td colspan="6">
+      <span class="state-icon">🔄</span>
+      ${msg || 'No listings cached yet.'}
+      Click <a onclick="refreshListings()">Refresh from eBay</a> to fetch your active listings.
+    </td></tr>`;
+}
+
+// ── Overrides ─────────────────────────────────────────────────────────────────
+function onOverrideChange(input) {
+  const itemId  = input.dataset.itemId;
+  const autoSku = input.dataset.autoSku;
+  const val     = input.value.trim();
+
+  if (val && val !== autoSku) {
+    overrides[itemId] = val;
+  } else {
+    delete overrides[itemId];
+  }
+  markDirty();
+}
+
+async function saveOverrides() {
+  const data = Object.entries(overrides).map(([ebay_item_id, amazon_sku]) => ({ebay_item_id, amazon_sku}));
+  const btn = document.getElementById('saveOverridesBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    await api('/api/overrides', { method: 'POST', body: JSON.stringify(data) });
+    clearDirty();
+    toast(`${data.length} override${data.length !== 1 ? 's' : ''} saved`);
+    await loadListings();
+  } catch {
+    toast('Failed to save overrides', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save Overrides';
+  }
+}
+
+function markDirty()  { dirtyOverrides = true;  document.getElementById('unsavedTag').classList.add('show'); }
+function clearDirty() { dirtyOverrides = false; document.getElementById('unsavedTag').classList.remove('show'); }
+
+window.addEventListener('beforeunload', e => { if (dirtyOverrides) { e.preventDefault(); e.returnValue = ''; }});
+
+// ── Refresh listings ──────────────────────────────────────────────────────────
+async function refreshListings() {
+  const btn = document.getElementById('refreshBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Fetching…';
+
+  const card = document.getElementById('refreshLogCard');
+  const log  = document.getElementById('refreshLog');
+  card.style.display = ''; log.innerHTML = '';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  try {
+    const res = await fetch('/api/listings/refresh', { method: 'POST' });
+    if (res.status === 409) { toast('Already refreshing', 'info'); return; }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n\n'); buf = parts.pop();
+      for (const part of parts) {
+        if (!part.startsWith('data: ')) continue;
+        const msg = part.slice(6);
+        if (msg.startsWith('__DONE__')) continue;
+        if (msg.trim()) appendLog(log, msg);
+      }
+    }
+
+    await loadListings();
+    toast('Listings refreshed from eBay');
+  } catch (e) {
+    appendLog(log, `Error: ${e.message}`, 'err');
+    toast('Refresh failed', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '↻ Refresh from eBay';
+  }
+}
+
+function clearRefreshLog() {
+  document.getElementById('refreshLog').innerHTML = '';
+  document.getElementById('refreshLogCard').style.display = 'none';
+}
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+async function loadSettings() {
+  try {
+    const s = await api('/api/settings');
+    const pct = Math.round(parseFloat(s.buffer || .9) * 100);
+    document.getElementById('bufferSlider').value = pct;
+    onBufferChange(pct);
+  } catch {}
+  await loadCredentials();
+}
+
+// ── Credentials ───────────────────────────────────────────────────────────────
+let _showAll = false;
+
+async function loadCredentials() {
+  try {
+    const creds = await api('/api/credentials');
+    for (const [key, info] of Object.entries(creds)) {
+      const input = document.getElementById(key);
+      const tag   = document.getElementById(`tag-${key}`);
+      if (!input) continue;
+
+      if (info.set) {
+        input.classList.add('is-set');
+        input.placeholder = info.hint
+          ? `${info.hint} — type to replace`
+          : '••••••••••••  (saved) — type to replace';
+        if (tag) { tag.textContent = '✓ Set'; tag.className = 'cred-set-tag set'; }
+      } else {
+        input.classList.remove('is-set');
+        if (tag) { tag.textContent = '✗ Not set'; tag.className = 'cred-set-tag not-set'; }
+      }
+    }
+  } catch {}
+}
+
+async function saveCredentials() {
+  const keys = [
+    'EBAY_APP_ID','EBAY_DEV_ID','EBAY_CERT_ID',
+    'EBAY_USER_TOKEN_US','EBAY_USER_TOKEN_UK','EBAY_USER_TOKEN_AU',
+  ];
+  const payload = {};
+  for (const k of keys) {
+    const el = document.getElementById(k);
+    if (el && el.value.trim()) payload[k] = el.value.trim();
+  }
+
+  if (!Object.keys(payload).length) {
+    toast('No new values entered — nothing saved', 'info');
+    return;
+  }
+
+  const btn = document.getElementById('saveCredsBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+
+  try {
+    const res = await api('/api/credentials', { method: 'POST', body: JSON.stringify(payload) });
+    for (const k of Object.keys(payload)) {
+      const el = document.getElementById(k);
+      if (el) el.value = '';
+    }
+    await loadCredentials();
+    toast(`${res.updated} credential${res.updated !== 1 ? 's' : ''} saved`);
+  } catch {
+    toast('Failed to save credentials', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save Credentials';
+  }
+}
+
+function toggleShowAll() {
+  _showAll = !_showAll;
+  document.querySelectorAll('.cred-secret').forEach(el => {
+    el.type = _showAll ? 'text' : 'password';
+  });
+  document.getElementById('showAllBtn').textContent = _showAll ? '🙈 Hide values' : '👁 Show values';
+}
+
+function onBufferChange(v) {
+  document.getElementById('bufferVal').textContent = `${v}%`;
+  document.getElementById('bufferEx').textContent  = Math.floor(100 * v / 100);
+}
+
+async function saveSettings() {
+  const buffer = parseInt(document.getElementById('bufferSlider').value) / 100;
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ buffer }) });
+    toast('Settings saved');
+  } catch { toast('Failed to save settings', 'error'); }
+}
+
+// ── Sync ──────────────────────────────────────────────────────────────────────
+async function runSync() {
+  const btn = document.getElementById('syncBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Syncing…';
+
+  document.getElementById('statusDot').className    = 'dot dot-pulse';
+  document.getElementById('statusText').textContent = 'Sync in progress…';
+
+  const card = document.getElementById('syncLogCard');
+  const log  = document.getElementById('syncLog');
+  card.style.display = ''; log.innerHTML = '';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  try {
+    const res = await fetch('/api/sync', { method: 'POST' });
+    if (res.status === 409) { toast('Sync already running', 'info'); return; }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n\n'); buf = parts.pop();
+      for (const part of parts) {
+        if (!part.startsWith('data: ')) continue;
+        const msg = part.slice(6);
+        if (msg.startsWith('__DONE__')) {
+          const ok = msg.slice(8) === '0';
+          appendLog(log, ok ? '✓ Sync complete.' : '✗ Sync finished with errors.', ok ? 'ok' : 'err');
+        } else if (msg.trim()) {
+          appendLog(log, msg);
+        }
+      }
+    }
+  } catch (e) {
+    appendLog(log, `Error: ${e.message}`, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '▶ Run Sync Now';
+    await loadStatus();
+  }
+}
+
+function clearSyncLog() {
+  document.getElementById('syncLog').innerHTML = '';
+  document.getElementById('syncLogCard').style.display = 'none';
+}
+
+// ── Util ──────────────────────────────────────────────────────────────────────
+function appendLog(el, msg, hint) {
+  const div = document.createElement('div');
+  let cls = '';
+  if (hint === 'ok' || msg.startsWith('  ✓') || msg.includes('SUCCESS')) cls = 'log-ok';
+  else if (hint === 'err' || msg.startsWith('  ✗') || msg.toLowerCase().includes('error') || msg.includes('FAILED')) cls = 'log-err';
+  else if (msg.startsWith('──') || msg.startsWith('[Done]') || msg.startsWith('✓')) cls = 'log-sep';
+  else if (msg.startsWith('[') || msg.includes('started')) cls = 'log-info';
+  if (cls) div.className = cls;
+  div.textContent = msg;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function toast(msg, type = 'success') {
+  const wrap = document.getElementById('toasts');
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => { t.style.animation = 'toastIn .25s ease reverse'; setTimeout(() => t.remove(), 250); }, 3200);
+}
+</script>
+</body>
+</html>
